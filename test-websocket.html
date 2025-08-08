@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket 测试页面</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .section {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        button {
+            padding: 8px 15px;
+            margin: 5px;
+            background: #007cba;
+            color: white;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+        button:hover {
+            background: #005a87;
+        }
+        .log {
+            background: #f5f5f5;
+            padding: 10px;
+            border-radius: 3px;
+            font-family: monospace;
+            white-space: pre-wrap;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        input[type="text"] {
+            width: 300px;
+            padding: 5px;
+            margin: 5px;
+        }
+    </style>
+</head>
+<body>
+    <h1>WebSocket 测试页面</h1>
+    
+    <div class="section">
+        <h3>WebSocket 连接</h3>
+        <input type="text" id="wsUrl" value="wss://echo.websocket.org/" placeholder="WebSocket URL">
+        <button onclick="connectWS()">连接</button>
+        <button onclick="disconnectWS()">断开</button>
+        <div>状态: <span id="status">未连接</span></div>
+    </div>
+    
+    <div class="section">
+        <h3>发送消息</h3>
+        <input type="text" id="messageInput" value="Hello WebSocket!" placeholder="输入消息">
+        <button onclick="sendMessage()">发送消息</button>
+    </div>
+    
+    <div class="section">
+        <h3>消息日志</h3>
+        <button onclick="clearLog()">清空日志</button>
+        <div id="log" class="log"></div>
+    </div>
+
+    <script>
+        let ws = null;
+        
+        function log(message) {
+            const logDiv = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            logDiv.textContent += `[${timestamp}] ${message}\n`;
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+        
+        function updateStatus(status) {
+            document.getElementById('status').textContent = status;
+        }
+        
+        function connectWS() {
+            const url = document.getElementById('wsUrl').value;
+            if (ws) {
+                log('关闭现有连接...');
+                ws.close();
+            }
+            
+            try {
+                log(`尝试连接到: ${url}`);
+                ws = new WebSocket(url);
+                
+                ws.onopen = function(event) {
+                    log('✅ WebSocket 连接已打开');
+                    updateStatus('已连接');
+                };
+                
+                ws.onmessage = function(event) {
+                    log(`📥 收到消息: ${event.data}`);
+                };
+                
+                ws.onclose = function(event) {
+                    log(`🔴 连接已关闭 (代码: ${event.code}, 原因: ${event.reason})`);
+                    updateStatus('已断开');
+                };
+                
+                ws.onerror = function(event) {
+                    log('❌ WebSocket 错误');
+                    updateStatus('错误');
+                };
+                
+            } catch (error) {
+                log(`❌ 连接失败: ${error.message}`);
+                updateStatus('连接失败');
+            }
+        }
+        
+        function disconnectWS() {
+            if (ws) {
+                log('主动断开连接...');
+                ws.close();
+                ws = null;
+                updateStatus('未连接');
+            } else {
+                log('没有活跃的连接');
+            }
+        }
+        
+        function sendMessage() {
+            const message = document.getElementById('messageInput').value;
+            if (!ws) {
+                log('❌ 没有WebSocket连接');
+                return;
+            }
+            
+            if (ws.readyState !== WebSocket.OPEN) {
+                log(`❌ WebSocket未就绪 (状态: ${ws.readyState})`);
+                return;
+            }
+            
+            try {
+                log(`📤 发送消息: ${message}`);
+                ws.send(message);
+            } catch (error) {
+                log(`❌ 发送失败: ${error.message}`);
+            }
+        }
+        
+        function clearLog() {
+            document.getElementById('log').textContent = '';
+        }
+        
+        // 页面加载时的提示
+        window.addEventListener('load', function() {
+            log('页面已加载，可以开始测试WebSocket');
+            log('请打开开发者工具查看详细信息');
+        });
+    </script>
+</body>
+</html> 
