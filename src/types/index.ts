@@ -35,6 +35,7 @@ export interface ChromeMessage {
   format?: 'json' | 'csv';
   message?: string;
   websocketUrl?: string;
+  isEnabled?: boolean;
 }
 
 export type MessageType =
@@ -46,7 +47,11 @@ export type MessageType =
   | 'CLEAR_WEBSOCKET_DATA'
   | 'EXPORT_DATA'
   | 'DATA_UPDATED'
-  | 'SEND_WEBSOCKET_MESSAGE';
+  | 'SEND_WEBSOCKET_MESSAGE'
+  | 'GET_MONITORING_STATUS'
+  | 'SET_MONITORING_STATUS'
+  | 'MONITORING_STATUS_CHANGED'
+  | 'REFRESH_CURRENT_TAB_DATA';
 
 export interface ChromeResponse {
   status?: string;
@@ -54,6 +59,7 @@ export interface ChromeResponse {
   data?: WebSocketData[];
   domains?: string[];
   success?: boolean;
+  isMonitoringEnabled?: boolean;
 }
 
 export interface FilterOptions {

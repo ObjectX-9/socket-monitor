@@ -1,6 +1,9 @@
 // Content Script - 注入到页面中监控WebSocket
 import { ChromeMessage } from '@/types';
 
+// 监控状态
+let isMonitoringEnabled = true;
+
 
 // 注入脚本到页面中
 function injectScript() {
@@ -43,17 +46,35 @@ window.addEventListener('message', function(event: MessageEvent) {
   
   // 检查消息类型
   if (event.data && event.data.type === 'WEBSOCKET_EVENT_FROM_PAGE') {
-    // 安全地转发到background script
-    sendMessageSafely({
-      type: 'WEBSOCKET_EVENT',
-      data: event.data.data
-    }).catch(() => {
-    });
+    // 只有在监控启用时才转发事件
+    if (isMonitoringEnabled) {
+      // 安全地转发到background script
+      sendMessageSafely({
+        type: 'WEBSOCKET_EVENT',
+        data: event.data.data
+      }).catch(() => {
+      });
+    }
   }
 });
 
 // 立即注入脚本，不等待DOM加载
 injectScript();
+
+// 获取当前监控状态
+sendMessageSafely({ type: 'GET_MONITORING_STATUS' })
+  .then(response => {
+    if (response && response.isMonitoringEnabled !== undefined) {
+      isMonitoringEnabled = response.isMonitoringEnabled;
+      // 通知注入脚本当前监控状态
+      window.postMessage({
+        type: 'MONITORING_STATUS_CHANGED',
+        isEnabled: isMonitoringEnabled,
+        source: 'websocket-monitor-extension'
+      }, '*');
+    }
+  })
+  .catch(() => {});
 
 // 为了确保在所有情况下都能拦截，再次在DOM加载完成后检查
 if (document.readyState === 'loading') {
@@ -83,6 +104,21 @@ chrome.runtime.onMessage.addListener((message, _sender, _sendResponse) => {
       type: 'WEBSOCKET_SEND_MESSAGE',
       websocketUrl: message.websocketUrl,
       message: message.message,
+      source: 'websocket-monitor-extension'
+    }, '*');
+  } else if (message.type === 'MONITORING_STATUS_CHANGED') {
+    // 更新监控状态
+    isMonitoringEnabled = message.isEnabled;
+    // 通知注入脚本监控状态变化
+    window.postMessage({
+      type: 'MONITORING_STATUS_CHANGED',
+      isEnabled: message.isEnabled,
+      source: 'websocket-monitor-extension'
+    }, '*');
+  } else if (message.type === 'REFRESH_WEBSOCKET_STATUS') {
+    // 刷新WebSocket状态
+    window.postMessage({
+      type: 'REFRESH_WEBSOCKET_STATUS',
       source: 'websocket-monitor-extension'
     }, '*');
   }

@@ -66,31 +66,74 @@ const Settings: React.FC<SettingsProps> = ({
       {/* 域名管理 */}
       <Card 
         title={
-          <Space>
-            <SettingOutlined style={{ color: '#6c757d' }} />
-            <span>域名监控设置</span>
-          </Space>
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '12px',
+            fontSize: '16px',
+            fontWeight: 600,
+            color: '#262626'
+          }}>
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '32px',
+              height: '32px',
+              borderRadius: '8px',
+              background: 'linear-gradient(135deg, #722ed1 0%, #531dab 100%)',
+              color: 'white'
+            }}>
+              <SettingOutlined style={{ fontSize: '16px' }} />
+            </div>
+            <span>⚙️ 域名监控设置</span>
+          </div>
         }
-        style={{ marginBottom: '20px' }}
+        style={{ 
+          marginBottom: '20px',
+          borderRadius: '16px',
+          border: '1px solid rgba(0, 0, 0, 0.06)',
+          boxShadow: '0 4px 20px rgba(0, 0, 0, 0.08)'
+        }}
+        bodyStyle={{
+          padding: '24px'
+        }}
       >
-        <Space direction="vertical" style={{ width: '100%' }} size={16}>
+        <Space direction="vertical" style={{ width: '100%' }} size={24}>
           <div>
-            <Text strong style={{ display: 'block', marginBottom: '8px' }}>
-              添加监控域名
+            <Text strong style={{ 
+              display: 'block', 
+              marginBottom: '16px',
+              fontSize: '14px',
+              color: '#262626'
+            }}>
+              ➕ 添加监控域名
             </Text>
-            <Space.Compact style={{ width: '100%', marginBottom: '12px' }}>
+            <Space.Compact style={{ width: '100%', marginBottom: '16px' }}>
               <Input
                 placeholder="输入域名 (如: example.com)"
                 value={domainInput}
                 onChange={(e) => setDomainInput(e.target.value)}
                 onKeyPress={handleKeyPress}
-                style={{ borderRadius: '6px 0 0 6px' }}
+                size="large"
+                style={{ 
+                  borderRadius: '8px 0 0 8px',
+                  border: '1px solid #d9d9d9',
+                  fontSize: '14px'
+                }}
               />
               <Button 
                 type="primary" 
                 icon={<PlusOutlined />} 
                 onClick={handleAddDomain}
-                style={{ borderRadius: '0 6px 6px 0' }}
+                size="large"
+                style={{ 
+                  borderRadius: '0 8px 8px 0',
+                  background: 'linear-gradient(135deg, #52c41a 0%, #389e0d 100%)',
+                  border: 'none',
+                  fontWeight: 500,
+                  boxShadow: '0 4px 12px rgba(82, 196, 26, 0.3)'
+                }}
               >
                 添加
               </Button>
@@ -98,17 +141,30 @@ const Settings: React.FC<SettingsProps> = ({
             
             <Button 
               type="default" 
-              size="small"
+              size="middle"
               onClick={getCurrentDomain}
-              style={{ marginBottom: '16px' }}
+              style={{ 
+                marginBottom: '20px',
+                borderRadius: '8px',
+                height: '36px',
+                fontWeight: 500,
+                background: 'linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%)',
+                border: '1px solid #d9d9d9',
+                boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)'
+              }}
             >
-              添加当前标签页域名
+              🌐 添加当前标签页域名
             </Button>
           </div>
 
           <div>
-            <Text strong style={{ display: 'block', marginBottom: '8px' }}>
-              预设域名
+            <Text strong style={{ 
+              display: 'block', 
+              marginBottom: '16px',
+              fontSize: '14px',
+              color: '#262626'
+            }}>
+              🎯 预设域名
             </Text>
             <Space wrap size={[8, 8]}>
               {presetDomains.map(domain => (
@@ -116,11 +172,30 @@ const Settings: React.FC<SettingsProps> = ({
                   key={domain}
                   style={{ 
                     cursor: 'pointer',
-                    borderRadius: '4px',
-                    opacity: monitoredDomains.includes(domain) ? 0.5 : 1
+                    borderRadius: '12px',
+                    padding: '4px 10px',
+                    fontSize: '11px',
+                    fontWeight: 500,
+                    opacity: monitoredDomains.includes(domain) ? 0.6 : 1,
+                    background: monitoredDomains.includes(domain) 
+                      ? 'linear-gradient(135deg, #f5f5f5 0%, #e8e8e8 100%)' 
+                      : 'linear-gradient(135deg, #e6f7ff 0%, #bae7ff 100%)',
+                    border: `1px solid ${monitoredDomains.includes(domain) ? '#d9d9d9' : '#91d5ff'}`,
+                    color: monitoredDomains.includes(domain) ? '#666' : '#0958d9',
+                    boxShadow: '0 1px 4px rgba(0, 0, 0, 0.08)',
+                    transition: 'all 0.2s ease'
                   }}
                   onClick={() => addPresetDomain(domain)}
-                  color={monitoredDomains.includes(domain) ? 'default' : 'blue'}
+                  onMouseEnter={(e) => {
+                    if (!monitoredDomains.includes(domain)) {
+                      e.currentTarget.style.transform = 'translateY(-1px)'
+                      e.currentTarget.style.boxShadow = '0 2px 8px rgba(0, 0, 0, 0.12)'
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.transform = 'translateY(0)'
+                    e.currentTarget.style.boxShadow = '0 1px 4px rgba(0, 0, 0, 0.08)'
+                  }}
                 >
                   {domain}
                   {!monitoredDomains.includes(domain) && (
@@ -132,11 +207,27 @@ const Settings: React.FC<SettingsProps> = ({
           </div>
 
           <div>
-            <Text strong style={{ display: 'block', marginBottom: '8px' }}>
-              当前监控域名 ({monitoredDomains.length})
+            <Text strong style={{ 
+              display: 'block', 
+              marginBottom: '16px',
+              fontSize: '14px',
+              color: '#262626'
+            }}>
+              📋 当前监控域名 ({monitoredDomains.length})
             </Text>
             {monitoredDomains.length === 0 ? (
-              <Text type="secondary">暂无监控域名，所有域名都会被监控</Text>
+              <div style={{
+                background: 'linear-gradient(135deg, #f6f8fa 0%, #e1e8ed 100%)',
+                padding: '20px',
+                borderRadius: '12px',
+                border: '1px solid #e1e8ed',
+                textAlign: 'center'
+              }}>
+                <div style={{ fontSize: '24px', marginBottom: '8px', opacity: 0.5 }}>🌐</div>
+                <Text type="secondary" style={{ fontSize: '13px' }}>
+                  暂无监控域名，所有域名都会被监控
+                </Text>
+              </div>
             ) : (
               <Space wrap size={[8, 8]}>
                 {monitoredDomains.map(domain => (
@@ -145,7 +236,26 @@ const Settings: React.FC<SettingsProps> = ({
                     closable
                     onClose={() => onRemoveDomain(domain)}
                     closeIcon={<CloseOutlined />}
-                    style={{ margin: 0, borderRadius: '4px' }}
+                    style={{ 
+                      margin: 0, 
+                      borderRadius: '12px',
+                      padding: '4px 10px',
+                      fontSize: '11px',
+                      fontWeight: 500,
+                      background: 'linear-gradient(135deg, #fff7e6 0%, #ffe7ba 100%)',
+                      border: '1px solid #ffd666',
+                      color: '#d46b08',
+                      boxShadow: '0 1px 4px rgba(0, 0, 0, 0.08)',
+                      transition: 'all 0.2s ease'
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.transform = 'translateY(-1px)'
+                      e.currentTarget.style.boxShadow = '0 2px 8px rgba(0, 0, 0, 0.12)'
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.transform = 'translateY(0)'
+                      e.currentTarget.style.boxShadow = '0 1px 4px rgba(0, 0, 0, 0.08)'
+                    }}
                   >
                     {domain}
                   </Tag>
@@ -155,8 +265,6 @@ const Settings: React.FC<SettingsProps> = ({
           </div>
         </Space>
       </Card>
-
-
     </div>
   )
 }

@@ -44,10 +44,31 @@ const DataList: React.FC<DataListProps> = ({ data, onShowDetail, formatTime, fil
   const currentData = filteredData.slice(startIndex, endIndex)
 
   return (
-    <div style={{ padding: '0 20px 20px' }}>
+    <div style={{ padding: '20px' }}>
       {/* 数据列表 */}
       {currentData.length === 0 ? (
-        <Empty description="暂无数据" />
+        <div style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '60px 20px',
+          color: '#8c8c8c'
+        }}>
+          <div style={{
+            fontSize: '48px',
+            marginBottom: '16px',
+            opacity: 0.3
+          }}>📡</div>
+          <Empty 
+            description={
+              <span style={{ fontSize: '14px', color: '#8c8c8c' }}>
+                暂无WebSocket数据
+              </span>
+            } 
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+          />
+        </div>
       ) : (
         <>
           <List
@@ -57,43 +78,45 @@ const DataList: React.FC<DataListProps> = ({ data, onShowDetail, formatTime, fil
               const eventName = extractEventName(item.message)
               const tags = generateEventTags(eventName, item.eventType, item.websocketUrl, item.domain)
 
-              // 标签颜色配置 - 彩色版本
+              // 标签颜色配置 - 更现代化的颜色
               const getTagColor = (tagType: 'domain' | 'function' | 'operation') => {
                 switch (tagType) {
                   case 'domain':
-                    return { background: '#e3f2fd', color: '#1976d2', border: '#bbdefb' }
+                    return { background: 'linear-gradient(135deg, #e6f7ff 0%, #bae7ff 100%)', color: '#0958d9', border: '#91d5ff' }
                   case 'function':
-                    return { background: '#e8f5e8', color: '#388e3c', border: '#c8e6c9' }
+                    return { background: 'linear-gradient(135deg, #f6ffed 0%, #d9f7be 100%)', color: '#389e0d', border: '#b7eb8f' }
                   case 'operation':
-                    return { background: '#fff3e0', color: '#f57c00', border: '#ffcc02' }
+                    return { background: 'linear-gradient(135deg, #fff7e6 0%, #ffe7ba 100%)', color: '#d46b08', border: '#ffd666' }
                   default:
-                    return { background: '#f5f5f5', color: '#666', border: '#d9d9d9' }
+                    return { background: 'linear-gradient(135deg, #f5f5f5 0%, #e8e8e8 100%)', color: '#666', border: '#d9d9d9' }
                 }
               }
 
               return (
                 <List.Item
                   style={{
-                    background: '#fdfdfd',
-                    marginBottom: '12px',
-                    padding: '20px',
-                    borderRadius: '8px',
-                    border: '1px solid #e9ecef',
-                    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.04)',
-                    transition: 'all 0.2s ease',
-                    cursor: 'pointer'
+                    background: 'linear-gradient(135deg, #ffffff 0%, #fafafa 100%)',
+                    marginBottom: '16px',
+                    padding: '24px',
+                    borderRadius: '16px',
+                    border: '1px solid rgba(0, 0, 0, 0.06)',
+                    boxShadow: '0 4px 20px rgba(0, 0, 0, 0.08)',
+                    transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                    cursor: 'pointer',
+                    position: 'relative',
+                    overflow: 'hidden'
                   }}
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.boxShadow = '0 4px 16px rgba(0, 0, 0, 0.08)'
-                    e.currentTarget.style.transform = 'translateY(-1px)'
+                    e.currentTarget.style.boxShadow = '0 8px 30px rgba(0, 0, 0, 0.12)'
+                    e.currentTarget.style.transform = 'translateY(-2px)'
+                    e.currentTarget.style.borderColor = 'rgba(24, 144, 255, 0.2)'
                   }}
                   onMouseLeave={(e) => {
-                    e.currentTarget.style.boxShadow = '0 2px 8px rgba(0, 0, 0, 0.04)'
+                    e.currentTarget.style.boxShadow = '0 4px 20px rgba(0, 0, 0, 0.08)'
                     e.currentTarget.style.transform = 'translateY(0)'
+                    e.currentTarget.style.borderColor = 'rgba(0, 0, 0, 0.06)'
                   }}
-                  onClick={
-                    () => onShowDetail(item)
-                  }
+                  onClick={() => onShowDetail(item)}
                   actions={[
                     <Button 
                       type="default" 
@@ -104,33 +127,52 @@ const DataList: React.FC<DataListProps> = ({ data, onShowDetail, formatTime, fil
                         onShowDetail(item)
                       }}
                       style={{ 
-                        borderRadius: '6px',
+                        borderRadius: '10px',
                         fontSize: '14px',
-                        height: '36px',
-                        minWidth: '80px',
-                        backgroundColor: '#f8f9fa',
-                        borderColor: '#dee2e6',
-                        color: '#495057'
+                        height: '40px',
+                        minWidth: '90px',
+                        background: 'linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%)',
+                        border: '1px solid rgba(0, 0, 0, 0.08)',
+                        color: '#495057',
+                        fontWeight: 500,
+                        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
+                        transition: 'all 0.2s ease'
                       }}
                     >
                       查看
                     </Button>
                   ]}
                 >
+                  {/* 装饰性渐变条 */}
+                  <div style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: '3px',
+                    background: item.eventType === 'message_sent' ? 'linear-gradient(90deg, #52c41a, #73d13d)' : 
+                               item.eventType === 'message_received' ? 'linear-gradient(90deg, #1890ff, #40a9ff)' : 
+                               item.eventType === 'connection' || item.eventType === 'open' ? 'linear-gradient(90deg, #fa8c16, #ffa940)' :
+                               item.eventType === 'close' ? 'linear-gradient(90deg, #f5222d, #ff4d4f)' :
+                               item.eventType === 'error' ? 'linear-gradient(90deg, #ff4d4f, #ff7875)' : 
+                               'linear-gradient(90deg, #d9d9d9, #f0f0f0)'
+                  }} />
+                  
                   <List.Item.Meta
-                                        title={
+                    title={
                       <div style={{ 
-                        marginBottom: '12px',
+                        marginBottom: '16px',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between'
                       }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
                           <Text style={{ 
-                            fontSize: '15px', 
-                            fontWeight: 500,
-                            color: '#333',
-                            minWidth: '80px'
+                            fontSize: '16px', 
+                            fontWeight: 600,
+                            color: '#262626',
+                            minWidth: '80px',
+                            fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif'
                           }}>
                             {formatTime(item.timestamp)}
                           </Text>
@@ -138,27 +180,30 @@ const DataList: React.FC<DataListProps> = ({ data, onShowDetail, formatTime, fil
                             display: 'flex', 
                             alignItems: 'center',
                             justifyContent: 'center',
-                            width: '32px',
-                            height: '32px',
-                            borderRadius: '6px',
-                            backgroundColor: item.eventType === 'message_sent' ? '#f6ffed' : 
-                                           item.eventType === 'message_received' ? '#e6f7ff' : 
-                                           item.eventType === 'connection' || item.eventType === 'open' ? '#fff7e6' :
-                                           item.eventType === 'close' ? '#fff1f0' :
-                                           item.eventType === 'error' ? '#fff2e8' : '#f5f5f5'
+                            width: '40px',
+                            height: '40px',
+                            borderRadius: '12px',
+                            background: item.eventType === 'message_sent' ? 'linear-gradient(135deg, #f6ffed 0%, #d9f7be 100%)' : 
+                                       item.eventType === 'message_received' ? 'linear-gradient(135deg, #e6f7ff 0%, #bae7ff 100%)' : 
+                                       item.eventType === 'connection' || item.eventType === 'open' ? 'linear-gradient(135deg, #fff7e6 0%, #ffe7ba 100%)' :
+                                       item.eventType === 'close' ? 'linear-gradient(135deg, #fff1f0 0%, #ffccc7 100%)' :
+                                       item.eventType === 'error' ? 'linear-gradient(135deg, #fff2e8 0%, #ffd8bf 100%)' : 
+                                       'linear-gradient(135deg, #f5f5f5 0%, #e8e8e8 100%)',
+                            border: '2px solid rgba(255, 255, 255, 0.8)',
+                            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.1)'
                           }}>
                             {item.eventType === 'message_sent' ? (
-                              <ArrowUpOutlined style={{ color: '#52c41a', fontSize: '16px' }} />
+                              <ArrowUpOutlined style={{ color: '#389e0d', fontSize: '18px' }} />
                             ) : item.eventType === 'message_received' ? (
-                              <ArrowDownOutlined style={{ color: '#1890ff', fontSize: '16px' }} />
+                              <ArrowDownOutlined style={{ color: '#0958d9', fontSize: '18px' }} />
                             ) : item.eventType === 'connection' || item.eventType === 'open' ? (
-                              <LinkOutlined style={{ color: '#fa8c16', fontSize: '16px' }} />
+                              <LinkOutlined style={{ color: '#d46b08', fontSize: '18px' }} />
                             ) : item.eventType === 'close' ? (
-                              <span style={{ color: '#f5222d', fontSize: '16px' }}>✕</span>
+                              <span style={{ color: '#cf1322', fontSize: '18px', fontWeight: 'bold' }}>✕</span>
                             ) : item.eventType === 'error' ? (
-                              <span style={{ color: '#ff4d4f', fontSize: '16px' }}>⚠</span>
+                              <span style={{ color: '#d4380d', fontSize: '18px', fontWeight: 'bold' }}>⚠</span>
                             ) : (
-                              <Text style={{ fontSize: '12px', color: '#666' }}>
+                              <Text style={{ fontSize: '12px', color: '#666', fontWeight: 600 }}>
                                 {item.eventType}
                               </Text>
                             )}
@@ -167,7 +212,7 @@ const DataList: React.FC<DataListProps> = ({ data, onShowDetail, formatTime, fil
                       </div>
                     }
                     description={
-                      <div style={{ marginTop: '8px' }}>
+                      <div style={{ marginTop: '12px' }}>
                         <Space wrap size={[8, 8]}>
                           {tags.map((tag, index) => {
                             const colorConfig = getTagColor(tag.type)
@@ -176,15 +221,24 @@ const DataList: React.FC<DataListProps> = ({ data, onShowDetail, formatTime, fil
                                 key={index}
                                 style={{
                                   display: 'inline-block',
-                                  padding: '6px 12px',
-                                  borderRadius: '16px',
-                                  fontSize: '13px',
+                                  padding: '4px 10px',
+                                  borderRadius: '12px',
+                                  fontSize: '11px',
                                   fontWeight: 500,
                                   background: colorConfig.background,
                                   color: colorConfig.color,
                                   border: `1px solid ${colorConfig.border}`,
-                                  boxShadow: '0 2px 4px rgba(0, 0, 0, 0.08)',
-                                  transition: 'all 0.2s ease'
+                                  boxShadow: '0 1px 4px rgba(0, 0, 0, 0.08)',
+                                  transition: 'all 0.2s ease',
+                                  cursor: 'pointer'
+                                }}
+                                onMouseEnter={(e) => {
+                                  e.currentTarget.style.transform = 'translateY(-1px)'
+                                  e.currentTarget.style.boxShadow = '0 2px 8px rgba(0, 0, 0, 0.12)'
+                                }}
+                                onMouseLeave={(e) => {
+                                  e.currentTarget.style.transform = 'translateY(0)'
+                                  e.currentTarget.style.boxShadow = '0 1px 4px rgba(0, 0, 0, 0.08)'
                                 }}
                               >
                                 {tag.text}
@@ -202,21 +256,31 @@ const DataList: React.FC<DataListProps> = ({ data, onShowDetail, formatTime, fil
 
           {/* 分页 */}
           {filteredData.length > pageSize && (
-            <div style={{ textAlign: 'center', marginTop: '20px' }}>
+            <div style={{ 
+              textAlign: 'center', 
+              marginTop: '32px',
+              padding: '20px',
+              background: 'linear-gradient(135deg, #fafafa 0%, #f0f0f0 100%)',
+              borderRadius: '16px',
+              border: '1px solid rgba(0, 0, 0, 0.06)'
+            }}>
               <Pagination
                 current={currentPage}
                 pageSize={pageSize}
                 total={filteredData.length}
-                                 onChange={(page, size) => {
-                   setCurrentPage(page)
-                   setPageSize(size || 10)
-                 }}
+                onChange={(page, size) => {
+                  setCurrentPage(page)
+                  setPageSize(size || 10)
+                }}
                 showSizeChanger
                 showQuickJumper
                 showTotal={(total, range) => 
                   `第 ${range[0]}-${range[1]} 条，共 ${total} 条`
                 }
                 pageSizeOptions={['10', '20', '50', '100']}
+                style={{
+                  fontSize: '14px'
+                }}
               />
             </div>
           )}

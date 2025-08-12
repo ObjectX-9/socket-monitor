@@ -4,6 +4,9 @@ import { WebSocketData } from '@/types';
 (function() {
   'use strict';
   
+  // 监控状态
+  let isMonitoringEnabled = true;
+  
   // 调试日志
   function debugLog(message: string, data?: any) {
     console.log(`[WebSocket监控器] ${message}`, data || '');
@@ -272,6 +275,9 @@ import { WebSocketData } from '@/types';
   
   // 发送WebSocket事件到content script
   function sendWebSocketEvent(eventData: Partial<WebSocketData>) {
+    // 只有在监控启用时才发送事件
+    if (!isMonitoringEnabled) return;
+    
     debugLog('发送WebSocket事件', eventData.eventType);
     window.postMessage({
       type: 'WEBSOCKET_EVENT_FROM_PAGE',
@@ -280,6 +286,84 @@ import { WebSocketData } from '@/types';
   }
   
   debugLog('WebSocket代理已设置完成');
+  
+  // 刷新WebSocket状态 - 重新报告当前活跃的连接
+  function refreshWebSocketStatus() {
+    debugLog('开始刷新WebSocket状态，当前活跃连接数:', activeWebSockets.size);
+    
+    // 检查是否有Socket.IO连接
+    const hasSocketIO = !!((window as any).io || (window as any).Socket);
+    if (hasSocketIO) {
+      debugLog('检测到Socket.IO，尝试获取连接信息');
+      
+      // 尝试从Socket.IO获取连接信息
+      try {
+        const io = (window as any).io;
+        if (io && io.sockets) {
+          Object.values(io.sockets).forEach((socket: any) => {
+            if (socket && socket.io && socket.io.uri) {
+              const socketUrl = socket.io.uri;
+              debugLog('发现Socket.IO连接:', socketUrl);
+              
+              sendWebSocketEvent({
+                eventType: 'connection',
+                websocketUrl: socketUrl,
+                readyState: socket.connected ? WebSocket.OPEN : WebSocket.CONNECTING,
+                timestamp: Date.now()
+              });
+              
+              if (socket.connected) {
+                setTimeout(() => {
+                  sendWebSocketEvent({
+                    eventType: 'open',
+                    websocketUrl: socketUrl,
+                    readyState: WebSocket.OPEN,
+                    timestamp: Date.now()
+                  });
+                }, 50);
+              }
+            }
+          });
+        }
+      } catch (e) {
+        debugLog('获取Socket.IO连接信息时出错:', e);
+      }
+    }
+    
+    // 报告已知的WebSocket连接
+    activeWebSockets.forEach((ws, url) => {
+      // 重新发送连接事件，让监控面板重新识别这个URL
+      sendWebSocketEvent({
+        eventType: 'connection',
+        websocketUrl: url,
+        readyState: ws.readyState,
+        timestamp: Date.now()
+      });
+      debugLog('重新报告连接事件:', url);
+      
+      // 如果连接已经打开，也发送打开事件
+      if (ws.readyState === WebSocket.OPEN) {
+        setTimeout(() => {
+          sendWebSocketEvent({
+            eventType: 'open',
+            websocketUrl: url,
+            readyState: ws.readyState,
+            timestamp: Date.now()
+          });
+          debugLog('重新报告打开事件:', url);
+        }, 50); // 稍微延迟以确保事件顺序
+      }
+    });
+    
+    // 发送状态汇总
+    const summary = {
+      activeConnections: activeWebSockets.size,
+      hasSocketIO: hasSocketIO,
+      timestamp: Date.now()
+    };
+    
+    debugLog('WebSocket状态刷新完成，汇总信息:', summary);
+  }
   
   // 监控Socket.IO特殊处理
   if ((window as any).io || (window as any).Socket) {
@@ -331,9 +415,22 @@ import { WebSocketData } from '@/types';
         status: {
           isActive: (window as any).WebSocket === WebSocketProxy,
           hasSocketIO: !!((window as any).io || (window as any).Socket),
+          isMonitoringEnabled: isMonitoringEnabled,
           timestamp: Date.now()
         }
       }, '*');
+    }
+    
+    // 处理监控状态变化
+    if (event.data && event.data.type === 'MONITORING_STATUS_CHANGED' && event.data.source === 'websocket-monitor-extension') {
+      isMonitoringEnabled = event.data.isEnabled;
+      debugLog('监控状态已更新', isMonitoringEnabled ? '启用' : '禁用');
+    }
+    
+    // 处理刷新WebSocket状态请求
+    if (event.data && event.data.type === 'REFRESH_WEBSOCKET_STATUS' && event.data.source === 'websocket-monitor-extension') {
+      debugLog('收到刷新WebSocket状态请求');
+      refreshWebSocketStatus();
     }
     
     if (event.data && event.data.type === 'WEBSOCKET_SEND_MESSAGE' && event.data.source === 'websocket-monitor-extension') {
