@@ -19,7 +19,7 @@ interface DataListProps {
 
 const DataList: React.FC<DataListProps> = ({ data, onShowDetail, formatTime, filters }) => {
   const [currentPage, setCurrentPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(100)
 
   // 获取筛选后的数据
   const getFilteredData = () => {

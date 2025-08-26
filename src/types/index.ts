@@ -36,6 +36,7 @@ export interface ChromeMessage {
   message?: string;
   websocketUrl?: string;
   isEnabled?: boolean;
+  importData?: WebSocketData[];
 }
 
 export type MessageType =
@@ -46,12 +47,15 @@ export type MessageType =
   | 'REMOVE_MONITORED_DOMAIN'
   | 'CLEAR_WEBSOCKET_DATA'
   | 'EXPORT_DATA'
+  | 'IMPORT_DATA'
   | 'DATA_UPDATED'
   | 'SEND_WEBSOCKET_MESSAGE'
   | 'GET_MONITORING_STATUS'
   | 'SET_MONITORING_STATUS'
   | 'MONITORING_STATUS_CHANGED'
-  | 'REFRESH_CURRENT_TAB_DATA';
+  | 'REFRESH_CURRENT_TAB_DATA'
+  | 'REFRESH_CURRENT_TAB'
+  | 'CLEAR_UNREAD_COUNT';
 
 export interface ChromeResponse {
   status?: string;

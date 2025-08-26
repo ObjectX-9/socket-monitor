@@ -5,16 +5,21 @@ import { WebSocketData, ChromeMessage, ChromeResponse } from '@/types';
 let websocketData: WebSocketData[] = [];
 let monitoredDomains: string[] = [];
 let isMonitoringEnabled: boolean = true;
+let unreadMessageCount: number = 0;
 
 // 插件安装时初始化
 chrome.runtime.onInstalled.addListener(async () => {
   console.log('WebSocket监控器已安装');
   
   // 初始化存储
-  const result = await chrome.storage.local.get(['websocketData', 'monitoredDomains', 'isMonitoringEnabled']);
+  const result = await chrome.storage.local.get(['websocketData', 'monitoredDomains', 'isMonitoringEnabled', 'unreadMessageCount']);
   websocketData = result.websocketData || [];
   monitoredDomains = result.monitoredDomains || [];
   isMonitoringEnabled = result.isMonitoringEnabled !== undefined ? result.isMonitoringEnabled : true;
+  unreadMessageCount = result.unreadMessageCount || 0;
+  
+  // 初始化徽章
+  updateBadge();
   
   // 如果是首次安装，添加常用域名
   if (result.monitoredDomains === undefined) {
@@ -27,11 +32,31 @@ chrome.runtime.onInstalled.addListener(async () => {
 
 // 从存储中加载数据
 chrome.runtime.onStartup.addListener(async () => {
-  const result = await chrome.storage.local.get(['websocketData', 'monitoredDomains', 'isMonitoringEnabled']);
+  const result = await chrome.storage.local.get(['websocketData', 'monitoredDomains', 'isMonitoringEnabled', 'unreadMessageCount']);
   websocketData = result.websocketData || [];
   monitoredDomains = result.monitoredDomains || [];
   isMonitoringEnabled = result.isMonitoringEnabled !== undefined ? result.isMonitoringEnabled : true;
+  unreadMessageCount = result.unreadMessageCount || 0;
+  
+  // 初始化徽章
+  updateBadge();
 });
+
+// 更新徽章显示
+function updateBadge() {
+  const badgeText = unreadMessageCount > 0 ? unreadMessageCount.toString() : '';
+  const badgeColor = unreadMessageCount > 0 ? '#ff4d4f' : '#52c41a';
+  
+  chrome.action.setBadgeText({ text: badgeText });
+  chrome.action.setBadgeBackgroundColor({ color: badgeColor });
+}
+
+// 清除未读计数
+function clearUnreadCount() {
+  unreadMessageCount = 0;
+  updateBadge();
+  saveToStorage();
+}
 
 // 监听来自content script的消息
 chrome.runtime.onMessage.addListener((
@@ -77,6 +102,11 @@ chrome.runtime.onMessage.addListener((
       sendResponse({ success: true });
       break;
       
+    case 'IMPORT_DATA':
+      importData(message.importData!);
+      sendResponse({ success: true });
+      break;
+      
     case 'SEND_WEBSOCKET_MESSAGE':
       // 异步发送：如果 sender.tab 不存在（例如来自 popup），则使用当前活动标签页
       (async () => {
@@ -100,6 +130,18 @@ chrome.runtime.onMessage.addListener((
         sendResponse({ success });
       })();
       return true;
+      
+    case 'REFRESH_CURRENT_TAB':
+      (async () => {
+        const success = await refreshCurrentTab();
+        sendResponse({ success });
+      })();
+      return true;
+      
+    case 'CLEAR_UNREAD_COUNT':
+      clearUnreadCount();
+      sendResponse({ success: true });
+      break;
   }
   return true; // 保持消息通道开放
 });
@@ -124,6 +166,12 @@ function handleWebSocketEvent(eventData: Partial<WebSocketData>, tab?: chrome.ta
     };
     
     websocketData.unshift(record); // 添加到开头，最新的在前面
+    
+    // 对于消息类型的事件，增加未读计数
+    if (eventData.eventType === 'message_received' || eventData.eventType === 'message_sent') {
+      unreadMessageCount++;
+      updateBadge();
+    }
     
     // 限制存储数量，避免内存过大
     if (websocketData.length > 1000) {
@@ -165,8 +213,11 @@ function setMonitoringStatus(enabled: boolean) {
 // 清除WebSocket数据
 function clearWebSocketData() {
   websocketData = [];
+  unreadMessageCount = 0; // 清空数据时也清除未读计数
+  updateBadge();
   saveToStorage();
-  notifyDataUpdate();
+  // 不发送 notifyDataUpdate，避免可能的副作用
+  // 前端会直接更新本地状态
 }
 
 // 导出数据
@@ -200,6 +251,47 @@ function exportData(format: 'json' | 'csv') {
   });
 }
 
+// 导入数据
+function importData(newData: WebSocketData[]) {
+  if (!Array.isArray(newData) || newData.length === 0) {
+    return;
+  }
+  
+  // 验证数据格式并过滤有效记录
+  const validData = newData.filter(item => {
+    return item && 
+           typeof item.timestamp === 'number' &&
+           typeof item.domain === 'string' &&
+           typeof item.eventType === 'string' &&
+           item.id;
+  });
+  
+  if (validData.length === 0) {
+    return;
+  }
+  
+  // 为导入的数据生成新的ID以避免冲突，并更新时间戳
+  const processedData = validData.map(item => ({
+    ...item,
+    id: generateId(),
+    timestamp: item.timestamp // 保持原始时间戳，但可以选择更新为当前时间
+  }));
+  
+  // 将新数据添加到现有数据的前面
+  websocketData = [...processedData, ...websocketData];
+  
+  // 限制总数量
+  if (websocketData.length > 1000) {
+    websocketData = websocketData.slice(0, 1000);
+  }
+  
+  // 保存到存储
+  saveToStorage();
+  
+  // 通知更新
+  notifyDataUpdate();
+}
+
 // 转换为CSV格式
 function convertToCSV(data: WebSocketData[]): string {
   if (data.length === 0) return '';
@@ -225,7 +317,8 @@ async function saveToStorage() {
   await chrome.storage.local.set({
     websocketData: websocketData,
     monitoredDomains: monitoredDomains,
-    isMonitoringEnabled: isMonitoringEnabled
+    isMonitoringEnabled: isMonitoringEnabled,
+    unreadMessageCount: unreadMessageCount
   });
 }
 
@@ -243,7 +336,7 @@ function notifyDataUpdate() {
 }
 
 // 通知监控状态变化
-function notifyMonitoringStatusChange() {
+async function notifyMonitoringStatusChange() {
   // 通知popup和其他监听者
   chrome.runtime.sendMessage({
     type: 'MONITORING_STATUS_CHANGED',
@@ -251,6 +344,23 @@ function notifyMonitoringStatusChange() {
   }).catch(() => {
     // 忽略没有监听者的错误
   });
+  
+  // 通知所有活动标签页的content script
+  try {
+    const tabs = await chrome.tabs.query({});
+    tabs.forEach(tab => {
+      if (tab.id && tab.url && !tab.url.startsWith('chrome://') && !tab.url.startsWith('chrome-extension://')) {
+        chrome.tabs.sendMessage(tab.id, {
+          type: 'MONITORING_STATUS_CHANGED',
+          isEnabled: isMonitoringEnabled
+        }).catch(() => {
+          // 忽略没有content script的标签页
+        });
+      }
+    });
+  } catch (error) {
+    console.error('通知标签页监控状态变化失败:', error);
+  }
 }
 
 // 发送WebSocket消息
@@ -295,6 +405,26 @@ async function refreshCurrentTabData(): Promise<boolean> {
     return true;
   } catch (err) {
     console.error('刷新当前标签页数据失败:', err);
+    return false;
+  }
+}
+
+// 刷新当前标签页
+async function refreshCurrentTab(): Promise<boolean> {
+  try {
+    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+    const currentTab = tabs[0];
+    
+    if (!currentTab || !currentTab.id) {
+      return false;
+    }
+
+    // 刷新当前标签页
+    await chrome.tabs.reload(currentTab.id);
+    
+    return true;
+  } catch (err) {
+    console.error('刷新当前标签页失败:', err);
     return false;
   }
 }

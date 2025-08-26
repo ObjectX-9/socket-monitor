@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "WebSocket监控器 - Chrome扩展程序",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/build.js --watch",
     "build": "tsc && node scripts/build.js",
     "preview": "vite preview",
     "type-check": "tsc --noEmit",
@@ -23,6 +23,7 @@
     "@typescript-eslint/eslint-plugin": "^7.2.0",
     "@typescript-eslint/parser": "^7.2.0",
     "@vitejs/plugin-react": "^4.2.1",
+    "chokidar": "^3.6.0",
     "eslint": "^8.57.0",
     "eslint-plugin-react-hooks": "^4.6.0",
     "eslint-plugin-react-refresh": "^0.4.6",

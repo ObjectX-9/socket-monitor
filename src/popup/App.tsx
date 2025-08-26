@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { Button, Modal, Space, Typography, message, Tag, Select, Input, Switch } from 'antd'
-import { ExportOutlined, DeleteOutlined, ThunderboltOutlined, SettingOutlined, SearchOutlined, SendOutlined, PlayCircleOutlined, PauseCircleOutlined, ReloadOutlined } from '@ant-design/icons'
+import { ExportOutlined, ImportOutlined, DeleteOutlined, ThunderboltOutlined, SettingOutlined, SearchOutlined, SendOutlined, PlayCircleOutlined, PauseCircleOutlined, ReloadOutlined } from '@ant-design/icons'
 import { WebSocketData, ChromeMessage, ChromeResponse } from '@/types'
 import { formatTimestamp, getEventTypeText } from '@/utils/format'
 import DataList from './components/DataList'
@@ -13,11 +13,13 @@ interface AppState {
   websocketData: WebSocketData[]
   monitoredDomains: string[]
   showExportModal: boolean
+  showImportModal: boolean
   showDetailModal: boolean
   showSendMessageModal: boolean
   selectedItem: WebSocketData | null
   currentPage: 'home' | 'settings'
   isMonitoringEnabled: boolean
+  selectedFile: File | null
   filters: {
     eventType?: string
     domain?: string
@@ -34,11 +36,13 @@ const App: React.FC = () => {
     websocketData: [],
     monitoredDomains: [],
     showExportModal: false,
+    showImportModal: false,
     showDetailModal: false,
     showSendMessageModal: false,
     selectedItem: null,
     currentPage: 'home',
     isMonitoringEnabled: true,
+    selectedFile: null,
     filters: {},
     sendMessage: {
       websocketUrl: '',
@@ -72,6 +76,9 @@ const App: React.FC = () => {
   // 监听数据更新
   useEffect(() => {
     loadData()
+    
+    // 清除未读消息计数
+    sendMessage({ type: 'CLEAR_UNREAD_COUNT' })
 
     const handleMessage = (message: any) => {
       if (message.type === 'DATA_UPDATED') {
@@ -116,12 +123,34 @@ const App: React.FC = () => {
 
   // 切换监控状态
   const toggleMonitoring = async () => {
+    const wasEnabled = state.isMonitoringEnabled
     const response = await sendMessage({
       type: 'SET_MONITORING_STATUS',
-      isEnabled: !state.isMonitoringEnabled
+      isEnabled: !wasEnabled
     })
     if (response?.success) {
-      message.success(state.isMonitoringEnabled ? '监控已禁用' : '监控已启用')
+      if (wasEnabled) {
+        message.success('监控已禁用')
+      } else {
+        // 启用监控时，提示刷新页面
+        Modal.confirm({
+          title: '监控已启用',
+          content: '为了监控现有的WebSocket连接，建议刷新当前页面。是否立即刷新？',
+          okText: '立即刷新',
+          cancelText: '稍后手动刷新',
+          onOk: async () => {
+            const refreshResponse = await sendMessage({ type: 'REFRESH_CURRENT_TAB' })
+            if (refreshResponse?.success) {
+              message.success('页面已刷新，WebSocket连接将被重新监控')
+            } else {
+              message.warning('无法自动刷新页面，请手动刷新以监控现有连接')
+            }
+          },
+          onCancel: () => {
+            message.info('监控已启用，新建的WebSocket连接将被自动监控')
+          }
+        })
+      }
     }
   }
 
@@ -149,11 +178,23 @@ const App: React.FC = () => {
 
   // 清空数据
   const clearData = async () => {
-    const response = await sendMessage({ type: 'CLEAR_WEBSOCKET_DATA' })
-    if (response?.success) {
-      message.success('数据已清空')
-      loadData()
-    }
+    Modal.confirm({
+      title: '确认清空监控记录',
+      content: '这将清空所有监控记录，但不会断开现有的WebSocket连接。确认继续？',
+      okText: '确认清空',
+      cancelText: '取消',
+      onOk: async () => {
+        const response = await sendMessage({ type: 'CLEAR_WEBSOCKET_DATA' })
+        if (response?.success) {
+          message.success('监控记录已清空，WebSocket连接保持不变')
+          // 直接更新本地状态，避免重新加载可能的副作用
+          setState(prev => ({
+            ...prev,
+            websocketData: []
+          }))
+        }
+      }
+    })
   }
 
   // 导出数据
@@ -166,6 +207,105 @@ const App: React.FC = () => {
       message.success(`数据已导出为 ${format.toUpperCase()} 格式`)
       setState(prev => ({ ...prev, showExportModal: false }))
     }
+  }
+
+  // 选择文件
+  const selectFile = (file: File) => {
+    setState(prev => ({ ...prev, selectedFile: file }))
+  }
+
+  // 确认导入
+  const confirmImport = async () => {
+    if (!state.selectedFile) {
+      message.error('请先选择要导入的文件')
+      return
+    }
+
+    try {
+      const text = await state.selectedFile.text()
+      let importedData: WebSocketData[] = []
+      
+      if (state.selectedFile.name.endsWith('.json')) {
+        const jsonData = JSON.parse(text)
+        
+        // 处理我们自己导出的JSON格式
+        if (jsonData.websocketData && Array.isArray(jsonData.websocketData)) {
+          importedData = jsonData.websocketData
+        } 
+        // 处理直接的WebSocketData数组
+        else if (Array.isArray(jsonData)) {
+          importedData = jsonData
+        } else {
+          throw new Error('不支持的JSON格式')
+        }
+      } else if (state.selectedFile.name.endsWith('.csv')) {
+        // 解析CSV格式
+        importedData = parseCSVData(text)
+      } else {
+        throw new Error('不支持的文件格式，请选择JSON或CSV文件')
+      }
+      
+      if (importedData.length === 0) {
+        throw new Error('文件中没有找到有效数据')
+      }
+      
+      const response = await sendMessage({
+        type: 'IMPORT_DATA',
+        importData: importedData
+      })
+      
+      if (response?.success) {
+        message.success(`成功导入 ${importedData.length} 条记录`)
+        setState(prev => ({ 
+          ...prev, 
+          showImportModal: false,
+          selectedFile: null 
+        }))
+        loadData() // 重新加载数据
+      }
+    } catch (error) {
+      message.error(`导入失败: ${error instanceof Error ? error.message : '未知错误'}`)
+    }
+  }
+
+  // 解析CSV数据
+  const parseCSVData = (csvText: string): WebSocketData[] => {
+    const lines = csvText.split('\n').filter(line => line.trim())
+    if (lines.length < 2) {
+      throw new Error('CSV文件格式不正确')
+    }
+    
+    const headers = lines[0].split(',').map(h => h.replace(/"/g, '').trim())
+    const data: WebSocketData[] = []
+    
+    for (let i = 1; i < lines.length; i++) {
+      const values = lines[i].split(',').map(v => v.replace(/"/g, '').trim())
+      if (values.length < headers.length) continue
+      
+      try {
+        const record: WebSocketData = {
+          id: generateId(),
+          timestamp: new Date(values[0]).getTime(),
+          domain: values[1] || '',
+          tabUrl: values[2] || '',
+          tabTitle: values[3] || '',
+          eventType: values[4] as any,
+          websocketUrl: values[5] || '',
+          message: values[6] || ''
+        }
+        data.push(record)
+      } catch (e) {
+        // 跳过无效行
+        continue
+      }
+    }
+    
+    return data
+  }
+
+  // 生成ID (简单版本，与backend保持一致)
+  const generateId = (): string => {
+    return Date.now().toString(36) + Math.random().toString(36).substr(2)
   }
 
   // 发送WebSocket消息
@@ -261,8 +401,8 @@ const App: React.FC = () => {
 
   return (
     <div style={{ 
-      width: '500px', 
-      minHeight: '680px', 
+      width: '650px', 
+      minHeight: '600px', 
       background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
       borderRadius: '16px',
       overflow: 'hidden',
@@ -338,6 +478,17 @@ const App: React.FC = () => {
         }}>
           {state.isMonitoringEnabled ? '实时监控 WebSocket 连接和消息' : '监控已暂停'}
         </div>
+        {state.isMonitoringEnabled && (
+          <div style={{ 
+            marginTop: '6px', 
+            fontSize: '11px', 
+            opacity: 0.8,
+            fontWeight: 300,
+            textShadow: '0 1px 2px rgba(0,0,0,0.1)'
+          }}>
+            💡 刚启用？建议刷新页面以监控现有连接
+          </div>
+        )}
       </div>
 
       {/* 主要内容区域 - 白色卡片 */}
@@ -427,6 +578,22 @@ const App: React.FC = () => {
                     导出数据
                   </Button>
                   <Button 
+                    type="default" 
+                    icon={<ImportOutlined />}
+                    onClick={() => setState(prev => ({ ...prev, showImportModal: true }))}
+                    size="middle"
+                    style={{
+                      borderRadius: '8px',
+                      height: '36px',
+                      fontWeight: 500,
+                      background: 'white',
+                      border: '1px solid #d9d9d9',
+                      boxShadow: '0 2px 8px rgba(0,0,0,0.1)'
+                    }}
+                  >
+                    导入数据
+                  </Button>
+                  <Button 
                     danger 
                     icon={<DeleteOutlined />}
                     onClick={clearData}
@@ -435,9 +602,7 @@ const App: React.FC = () => {
                       borderRadius: '8px',
                       height: '36px',
                       fontWeight: 500,
-                      background: 'linear-gradient(135deg, #ff4d4f 0%, #cf1322 100%)',
                       border: 'none',
-                      boxShadow: '0 4px 12px rgba(255, 77, 79, 0.3)'
                     }}
                   >
                     清空数据
@@ -762,6 +927,146 @@ const App: React.FC = () => {
           </Space>
         </Modal>
 
+        {/* 导入模态框 */}
+        <Modal
+          title={
+            <div style={{
+              fontSize: '18px',
+              fontWeight: 600,
+              color: '#262626',
+              padding: '8px 0'
+            }}>
+              📥 导入数据
+            </div>
+          }
+          open={state.showImportModal}
+          onCancel={() => setState(prev => ({ ...prev, showImportModal: false }))}
+          footer={[
+            <Button 
+              key="cancel" 
+              onClick={() => setState(prev => ({ 
+                ...prev, 
+                showImportModal: false,
+                selectedFile: null 
+              }))}
+              style={{
+                borderRadius: '8px',
+                height: '40px',
+                fontWeight: 500,
+                border: '1px solid #d9d9d9',
+                background: 'white'
+              }}
+            >
+              取消
+            </Button>,
+            <Button 
+              key="import" 
+              type="primary" 
+              onClick={confirmImport}
+              disabled={!state.selectedFile}
+              style={{
+                borderRadius: '8px',
+                height: '40px',
+                fontWeight: 500,
+                background: state.selectedFile 
+                  ? 'linear-gradient(135deg, #52c41a 0%, #389e0d 100%)' 
+                  : '#f5f5f5',
+                border: 'none',
+                boxShadow: state.selectedFile 
+                  ? '0 4px 12px rgba(82, 196, 26, 0.3)' 
+                  : 'none',
+                color: state.selectedFile ? 'white' : '#bfbfbf'
+              }}
+            >
+              📥 确认导入
+            </Button>,
+          ]}
+          width={600}
+          style={{
+            borderRadius: '16px'
+          }}
+          bodyStyle={{
+            padding: '24px'
+          }}
+        >
+          <Space direction="vertical" style={{ width: '100%' }} size={20}>
+            <div style={{
+              background: 'linear-gradient(135deg, #f6f8fa 0%, #e1e8ed 100%)',
+              padding: '20px',
+              borderRadius: '12px',
+              border: '1px solid #e1e8ed'
+            }}>
+              <p style={{ margin: '0 0 12px 0', fontWeight: 600, color: '#262626', fontSize: '14px' }}>📋 支持的文件格式：</p>
+              <p style={{ margin: '8px 0', color: '#666', fontSize: '13px' }}>• <strong>JSON</strong>：由本扩展导出的JSON文件或标准WebSocket数据数组</p>
+              <p style={{ margin: '8px 0 0 0', color: '#666', fontSize: '13px' }}>• <strong>CSV</strong>：由本扩展导出的CSV文件</p>
+            </div>
+            
+            <div>
+              <label style={{ 
+                display: 'block', 
+                marginBottom: '12px', 
+                fontWeight: 600,
+                color: '#262626',
+                fontSize: '14px'
+              }}>
+                📁 选择文件:
+              </label>
+                                            <input
+                 type="file"
+                 accept=".json,.csv"
+                 onChange={(e) => {
+                   const file = e.target.files?.[0]
+                   if (file) {
+                     selectFile(file)
+                   }
+                 }}
+                 style={{
+                   width: '100%',
+                   padding: '12px',
+                   border: state.selectedFile 
+                     ? '2px solid #52c41a' 
+                     : '2px dashed #d9d9d9',
+                   borderRadius: '8px',
+                   background: state.selectedFile ? '#f6ffed' : '#fafafa',
+                   fontSize: '14px',
+                   cursor: 'pointer'
+                 }}
+               />
+               {state.selectedFile && (
+                 <div style={{
+                   marginTop: '12px',
+                   padding: '12px',
+                   background: 'linear-gradient(135deg, #f6ffed 0%, #d9f7be 100%)',
+                   border: '1px solid #b7eb8f',
+                   borderRadius: '8px',
+                   fontSize: '14px'
+                 }}>
+                   <p style={{ margin: '0 0 8px 0', fontWeight: 600, color: '#389e0d' }}>
+                     ✅ 已选择文件:
+                   </p>
+                   <p style={{ margin: 0, color: '#52c41a', fontFamily: 'monospace' }}>
+                     📄 {state.selectedFile.name} ({Math.round(state.selectedFile.size / 1024)} KB)
+                   </p>
+                 </div>
+               )}
+              <div style={{ 
+                marginTop: '12px', 
+                fontSize: '12px', 
+                color: '#8c8c8c',
+                background: 'linear-gradient(135deg, #fff7e6 0%, #ffecc6 100%)',
+                padding: '16px',
+                borderRadius: '8px',
+                border: '1px solid #ffd591'
+              }}>
+                <p style={{ margin: '0 0 8px 0', fontWeight: 600, color: '#d46b08' }}>⚠️ 导入说明:</p>
+                <p style={{ margin: '4px 0', color: '#8c4a00' }}>• 导入的数据将添加到现有记录之前</p>
+                <p style={{ margin: '4px 0', color: '#8c4a00' }}>• 系统会自动验证数据格式并过滤无效记录</p>
+                <p style={{ margin: '4px 0 0 0', color: '#8c4a00' }}>• 为避免ID冲突，导入的记录将分配新的ID</p>
+              </div>
+            </div>
+          </Space>
+        </Modal>
+
         {/* 导出模态框 */}
         <Modal
           title={
@@ -822,7 +1127,7 @@ const App: React.FC = () => {
               📊 导出为 CSV
             </Button>,
           ]}
-          width={500}
+          width={650}
           style={{
             borderRadius: '16px'
           }}
@@ -854,6 +1159,7 @@ const App: React.FC = () => {
             🔍 消息详情
           </div>
         }
+        width={550}
         open={state.showDetailModal}
         onCancel={() => setState(prev => ({ ...prev, showDetailModal: false }))}
         footer={[
@@ -872,7 +1178,6 @@ const App: React.FC = () => {
             关闭
           </Button>
         ]}
-        width={700}
         style={{
           borderRadius: '16px'
         }}

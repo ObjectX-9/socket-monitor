@@ -9,7 +9,10 @@ import { WebSocketData } from '@/types';
   
   // 调试日志
   function debugLog(message: string, data?: any) {
-    console.log(`[WebSocket监控器] ${message}`, data || '');
+    // 只有在监控启用时才输出调试日志
+    if (isMonitoringEnabled) {
+      console.log(`[WebSocket监控器] ${message}`, data || '');
+    }
   }
   
   debugLog('WebSocket监控脚本已注入', window.location.href);
@@ -200,31 +203,34 @@ import { WebSocketData } from '@/types';
             // 仅用明确标记判断是否来自扩展，避免误将页面心跳帧标记为扩展发送
       const isFromExtension = isExtensionSending;
       
-      // 在控制台显示发送信息（区分来源）
-      if (isFromExtension) {
-        console.log(`%c[WebSocket扩展→Network] ${url.toString()}`, 'color: #2196F3; font-weight: bold');
-        console.log('📤 扩展发送:', data);
-        console.log('🔍 调用栈匹配: 扩展发送');
-        console.log('🔍 消息详细信息:', {
-          messageType: typeof data,
-          messageLength: data?.toString ? data.toString().length : 'N/A',
-          rawData: data,
-          stringified: data?.toString ? data.toString() : 'N/A',
-          isExtensionSendingFlag: isExtensionSending
-        });
-      } else {
-        console.log(`%c[WebSocket页面→Network] ${url.toString()}`, 'color: #9C27B0; font-weight: bold');
-        console.log('📤 页面发送:', data);
-        console.log('🔍 调用栈匹配: 页面发送');
-        console.log('🔍 消息详细信息:', {
-          messageType: typeof data,
-          messageLength: data?.toString ? data.toString().length : 'N/A',
-          rawData: data,
-          stringified: data?.toString ? data.toString() : 'N/A'
-        });
+      // 只有在监控启用时才显示控制台信息
+      if (isMonitoringEnabled) {
+        // 在控制台显示发送信息（区分来源）
+        if (isFromExtension) {
+          console.log(`%c[WebSocket扩展→Network] ${url.toString()}`, 'color: #2196F3; font-weight: bold');
+          console.log('📤 扩展发送:', data);
+          console.log('🔍 调用栈匹配: 扩展发送');
+          console.log('🔍 消息详细信息:', {
+            messageType: typeof data,
+            messageLength: data?.toString ? data.toString().length : 'N/A',
+            rawData: data,
+            stringified: data?.toString ? data.toString() : 'N/A',
+            isExtensionSendingFlag: isExtensionSending
+          });
+        } else {
+          console.log(`%c[WebSocket页面→Network] ${url.toString()}`, 'color: #9C27B0; font-weight: bold');
+          console.log('📤 页面发送:', data);
+          console.log('🔍 调用栈匹配: 页面发送');
+          console.log('🔍 消息详细信息:', {
+            messageType: typeof data,
+            messageLength: data?.toString ? data.toString().length : 'N/A',
+            rawData: data,
+            stringified: data?.toString ? data.toString() : 'N/A'
+          });
+        }
       }
       
-      // 发送事件记录
+      // 发送事件记录（sendWebSocketEvent 内部已经检查 isMonitoringEnabled）
       sendWebSocketEvent({
         eventType: 'message_sent',
         websocketUrl: url.toString(),
@@ -405,6 +411,7 @@ import { WebSocketData } from '@/types';
     observer.disconnect();
   });
   
+
   // 响应状态检查和处理发送消息请求
   window.addEventListener('message', function(event: MessageEvent) {
     if (event.source !== window) return;
@@ -432,6 +439,8 @@ import { WebSocketData } from '@/types';
       debugLog('收到刷新WebSocket状态请求');
       refreshWebSocketStatus();
     }
+    
+
     
     if (event.data && event.data.type === 'WEBSOCKET_SEND_MESSAGE' && event.data.source === 'websocket-monitor-extension') {
       // 处理发送消息请求
@@ -469,17 +478,23 @@ import { WebSocketData } from '@/types';
           // 确保重置标记
           isExtensionSending = false;
           
-          console.error(`%c[WebSocket扩展] 发送消息失败 → ${websocketUrl}`, 'color: #f44336; font-weight: bold');
-          console.error('错误信息:', error);
-          console.error('消息内容:', message);
-          console.error('---');
+          // 只有在监控启用时才输出错误信息
+          if (isMonitoringEnabled) {
+            console.error(`%c[WebSocket扩展] 发送消息失败 → ${websocketUrl}`, 'color: #f44336; font-weight: bold');
+            console.error('错误信息:', error);
+            console.error('消息内容:', message);
+            console.error('---');
+          }
         }
       } else {
-        console.warn(`%c[WebSocket扩展] 连接不可用 → ${websocketUrl}`, 'color: #FF9800; font-weight: bold');
-        console.warn('连接状态:', ws?.readyState);
-        console.warn('可用状态:', ws ? '连接存在但未打开' : '连接不存在');
-        console.warn('可用连接列表:', Array.from(activeWebSockets.keys()));
-        console.warn('---');
+        // 只有在监控启用时才输出警告信息
+        if (isMonitoringEnabled) {
+          console.warn(`%c[WebSocket扩展] 连接不可用 → ${websocketUrl}`, 'color: #FF9800; font-weight: bold');
+          console.warn('连接状态:', ws?.readyState);
+          console.warn('可用状态:', ws ? '连接存在但未打开' : '连接不存在');
+          console.warn('可用连接列表:', Array.from(activeWebSockets.keys()));
+          console.warn('---');
+        }
       }
     }
   });
